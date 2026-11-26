@@ -7,18 +7,9 @@ $EsPortatil = Test-Path -LiteralPath $pythonPortatil
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $env:PYTHONIOENCODING = 'utf-8'
 
-# Abre Agricolix como aplicación (Edge sin pestañas ni barra de direcciones).
-# Si Edge no está instalado o no se puede abrir, usa el navegador predeterminado.
+# Abre Agricolix como un enlace en el navegador predeterminado.
 function Abrir-Agricolix {
-    $url = 'http://127.0.0.1:5173'
-    $rutas = @(${env:ProgramFiles(x86)}, $env:ProgramFiles, $env:LOCALAPPDATA) | Where-Object { $_ } |
-        ForEach-Object { Join-Path $_ 'Microsoft\Edge\Application\msedge.exe' }
-    $edge = $rutas | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if ($edge) {
-        try { Start-Process -FilePath $edge -ArgumentList "--app=$url" -ErrorAction Stop; return }
-        catch { }
-    }
-    Start-Process $url
+    Start-Process 'http://127.0.0.1:5173'
 }
 
 function Invoke-Portatil([string]$Accion) {

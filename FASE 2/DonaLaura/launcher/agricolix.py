@@ -94,33 +94,9 @@ def puerto_abierto(puerto):
         return conexion.connect_ex(("127.0.0.1", puerto)) == 0
 
 
-def buscar_edge():
-    """Ruta de Microsoft Edge si está instalado, o None."""
-    for variable in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
-        base = os.environ.get(variable)
-        if base:
-            ruta = Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"
-            if ruta.is_file():
-                return ruta
-    encontrado = shutil.which("msedge")
-    return Path(encontrado) if encontrado else None
-
-
 def abrir_web(url=None):
-    """Abre Agricolix como aplicación (ventana de Edge sin pestañas ni barra de direcciones).
-
-    Si Edge no está instalado o no se puede abrir, usa el navegador predeterminado.
-    """
-    url = url or URL_WEB
-    edge = buscar_edge()
-    if edge:
-        try:
-            subprocess.Popen([str(edge), f"--app={url}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, creationflags=SEPARADO)
-            return
-        except OSError:
-            pass
-    webbrowser.open(url)
+    """Abre Agricolix como un enlace en el navegador predeterminado."""
+    webbrowser.open(url or URL_WEB)
 
 
 def borrar(ruta):
@@ -1098,7 +1074,7 @@ def main():
     grupo.add_argument("--ordenar", action="store_true", help="Ordena la carpeta sin ventana ni preguntas")
     grupo.add_argument("--iniciar", action="store_true")
     grupo.add_argument("--apagar", action="store_true")
-    grupo.add_argument("--abrir-web", action="store_true", help="Abre Agricolix en Edge (modo aplicación) o en el navegador")
+    grupo.add_argument("--abrir-web", action="store_true", help="Abre Agricolix en el navegador predeterminado")
     grupo.add_argument("--estado", action="store_true")
     grupo.add_argument("--demostracion", action="store_true", help="Cambia a los datos de demostración")
     grupo.add_argument("--datos-reales", action="store_true", help="Vuelve a los datos reales")
