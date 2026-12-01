@@ -1,0 +1,17 @@
+{
+  "name": "agricolix-movil",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Cliente Android de Agricolix: abre la interfaz del PC en una ventana de la aplicación.",
+  "scripts": {
+    "sincronizar": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-mlkit/barcode-scanning": "^7.0.0",
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}

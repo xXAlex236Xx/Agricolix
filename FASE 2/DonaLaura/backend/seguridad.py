@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import logging
 import os
+import re
 import secrets
 from pathlib import Path
 
@@ -19,7 +20,48 @@ COOKIE = "agricolix_session"
 ITERACIONES = 600_000
 ROLES = {"administrador", "encargado", "consulta"}
 ORIGENES = {"http://127.0.0.1:5173", "http://localhost:5173"}
+# Dirección HTTPS del túnel de celulares (función experimental). Solo se acepta la dirección exacta
+# del túnel activo, nunca un comodín, para que otros sitios no puedan hacerse pasar por la interfaz.
+ORIGEN_TUNEL = re.compile(r"^https://[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com$")
+ORIGENES_EXTERNOS = set()
 logger = logging.getLogger("agricolix.acceso")
+
+
+def carpeta_local():
+    return Path(os.getenv("AGRICOLIX_LOCAL") or Path(__file__).resolve().parents[3] / ".local")
+
+
+def modo_desarrollador():
+    """Las funciones experimentales solo existen si un administrador activó el modo desarrollador."""
+    return (carpeta_local() / "desarrollador").is_file()
+
+
+def permitir_origen_externo(origen):
+    """Registra la dirección del túnel activo. Devuelve False si no tiene la forma esperada."""
+    if not ORIGEN_TUNEL.match(origen):
+        return False
+    ORIGENES_EXTERNOS.add(origen)
+    return True
+
+
+def olvidar_origenes_externos():
+    ORIGENES_EXTERNOS.clear()
+
+
+def origen_permitido(origen):
+    """El propio PC, o la dirección del túnel de celulares mientras el modo desarrollador esté activo."""
+    if origen in ORIGENES:
+        return True
+    return origen in ORIGENES_EXTERNOS and modo_desarrollador()
+
+
+def ip_cliente(request):
+    """IP de quien consulta. El servidor web local la informa en una cabecera que solo se acepta
+    si la petición viene de este mismo PC (nadie de afuera puede ponerla)."""
+    host = request.client.host if request.client else "local"
+    if host in ("127.0.0.1", "::1"):
+        return request.headers.get("x-agricolix-ip") or host
+    return host
 
 
 def hash_password(password: str) -> str:
@@ -72,6 +114,10 @@ def registrar_evento(id_usuario, accion, detalle=""):
 
 
 def puede_acceder(rol, metodo, ruta):
+    if ruta.startswith("/desarrollador"):
+        return metodo in {"GET", "HEAD", "OPTIONS"} or rol == "administrador"
+    if ruta == "/dispositivos" or ruta.startswith("/dispositivos/"):
+        return True  # cada perfil vincula sus propios celulares; el detalle se valida en el endpoint
     if metodo not in {"GET", "HEAD", "OPTIONS"} and (ruta == "/cobros" or ruta.startswith("/cobros/")):
         return rol == "administrador"
     if metodo not in {"GET", "HEAD", "OPTIONS"} and (ruta == "/clientes" or ruta.startswith("/clientes/") or ruta == "/faenas" or ruta.startswith("/faenas/")):
@@ -107,6 +153,16 @@ def nombre_operacion(metodo, ruta):
         "/importacion/validar": "Validación de planilla", "/importacion/analizar": "Análisis de planillas", "/importacion/vista-previa": "Vista previa de planilla",
         "/ia/agente": "Consulta al asistente", "/ia/chat": "Consulta al análisis local",
     }
+    if ruta == "/desarrollador/activar":
+        return "Modo desarrollador activado"
+    if ruta == "/desarrollador/desactivar":
+        return "Modo desarrollador desactivado"
+    if ruta == "/dispositivos/conexion":
+        return "Conexión segura para celulares"
+    if ruta == "/dispositivos/codigo":
+        return "Código para vincular celular"
+    if ruta.startswith("/dispositivos/"):
+        return "Celular desvinculado"
     if ruta.startswith("/tarifas/"):
         return "Actualización de tarifa semanal"
     if ruta.startswith("/usuarios/"):
@@ -119,10 +175,10 @@ def nombre_operacion(metodo, ruta):
 class ControlAcceso(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         ruta = request.url.path
-        if request.method == "OPTIONS" or ruta in {"/", "/health", "/auth/login", "/entorno"}:
+        if request.method == "OPTIONS" or ruta in {"/", "/health", "/auth/login", "/auth/emparejar", "/entorno"}:
             if request.method != "OPTIONS" and request.method not in {"GET", "HEAD"}:
                 origen = request.headers.get("origin")
-                if origen and origen not in ORIGENES:
+                if origen and not origen_permitido(origen):
                     return JSONResponse({"detail": "Origen de solicitud no permitido"}, status_code=403)
             return await call_next(request)
         try:
@@ -135,7 +191,7 @@ class ControlAcceso(BaseHTTPMiddleware):
             return JSONResponse({"detail": "Inicia sesión para continuar"}, status_code=401)
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             origen = request.headers.get("origin")
-            if origen and origen not in ORIGENES:
+            if origen and not origen_permitido(origen):
                 return JSONResponse({"detail": "Origen de solicitud no permitido"}, status_code=403)
         if not puede_acceder(usuario["rol"], request.method, ruta):
             return JSONResponse({"detail": "Tu perfil no tiene permiso para esta operación"}, status_code=403)

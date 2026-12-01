@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { enviarJSON, solicitar } from "./api";
 import { roles } from "./roles";
+import Desarrollador from "./Desarrollador";
 
 export function Cuenta({ usuario }) {
   const [datos, setDatos] = useState({ actual: "", nueva: "" });
@@ -13,7 +14,7 @@ export function Cuenta({ usuario }) {
     catch (err) { setError(err.message); }
     finally { setOcupado(false); }
   }
-  return <section><div className="page-heading"><div><span className="eyebrow">PERFIL Y SEGURIDAD</span><h1>Mi cuenta</h1><p>{usuario.nombre} · {roles[usuario.rol]}</p></div></div><form className="panel cuenta-form" onSubmit={guardar}><h2>Cambiar contraseña</h2><p className="muted">Usa al menos 12 caracteres. Se cerrarán las otras sesiones de tu cuenta.</p><label className="campo">Contraseña actual<input type="password" autoComplete="current-password" required value={datos.actual} onChange={e => setDatos({ ...datos, actual: e.target.value })} /></label><label className="campo">Nueva contraseña<input type="password" autoComplete="new-password" minLength={12} required value={datos.nueva} onChange={e => setDatos({ ...datos, nueva: e.target.value })} /></label>{error && <p className="error" role="alert">{error}</p>}{aviso && <p className="mensaje" role="status">{aviso}</p>}<button disabled={ocupado}>Actualizar contraseña</button></form></section>;
+  return <section><div className="page-heading"><div><span className="eyebrow">PERFIL Y SEGURIDAD</span><h1>Mi cuenta</h1><p>{usuario.nombre} · {roles[usuario.rol]}</p></div></div><form className="panel cuenta-form" onSubmit={guardar}><h2>Cambiar contraseña</h2><p className="muted">Usa al menos 12 caracteres. Se cerrarán las otras sesiones de tu cuenta.</p><label className="campo">Contraseña actual<input type="password" autoComplete="current-password" required value={datos.actual} onChange={e => setDatos({ ...datos, actual: e.target.value })} /></label><label className="campo">Nueva contraseña<input type="password" autoComplete="new-password" minLength={12} required value={datos.nueva} onChange={e => setDatos({ ...datos, nueva: e.target.value })} /></label>{error && <p className="error" role="alert">{error}</p>}{aviso && <p className="mensaje" role="status">{aviso}</p>}<button disabled={ocupado}>Actualizar contraseña</button></form><Desarrollador usuario={usuario} /></section>;
 }
 
 export default function Accesos({ usuario }) {

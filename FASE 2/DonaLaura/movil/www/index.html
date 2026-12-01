@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agricolix</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           font-family: system-ui, sans-serif; background: #f3f6ef; color: #23402a; padding: 24px; }
+    main { width: 100%; max-width: 380px; text-align: center; }
+    h1 { margin: 0 0 4px; font-size: 32px; color: #2f6b3a; }
+    p { line-height: 1.45; }
+    button { width: 100%; padding: 14px; margin: 6px 0; border: 0; border-radius: 10px; font-size: 16px; }
+    .principal { background: #2f6b3a; color: #fff; font-weight: 700; }
+    .secundario { background: #dfe9db; color: #23402a; }
+    input { width: 100%; padding: 12px; border: 1px solid #b9c7b3; border-radius: 10px; font-size: 14px; }
+    .error { color: #9a3b2f; }
+    .oculto { display: none; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>agricolix.</h1>
+  <p id="estado">Conectando con el PC…</p>
+  <div id="acciones" class="oculto">
+    <button id="escanear" class="principal">Escanear código QR</button>
+    <button id="reintentar" class="secundario oculto">Reintentar</button>
+    <details>
+      <summary>Escribir el enlace a mano</summary>
+      <input id="enlace" placeholder="http://192.168.1.10:5173/?emparejar=…" inputmode="url" autocapitalize="off" />
+      <button id="usar" class="secundario">Conectar</button>
+    </details>
+  </div>
+</main>
+<script>
+  const CLAVE = "agricolix_direccion";
+  const estado = document.getElementById("estado");
+  const acciones = document.getElementById("acciones");
+  const reintentar = document.getElementById("reintentar");
+
+  // Solo se aceptan enlaces del túnel seguro del PC (https://....trycloudflare.com), con el código de emparejamiento.
+  const PRIVADA = /^https:\/\/[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com\//;
+
+  function mostrar(mensaje, esError, conReintento) {
+    estado.textContent = mensaje;
+    estado.className = esError ? "error" : "";
+    acciones.classList.remove("oculto");
+    reintentar.classList.toggle("oculto", !conReintento);
+  }
+
+  async function responde(base) {
+    const control = new AbortController();
+    const reloj = setTimeout(() => control.abort(), 4000);
+    try {
+      // no-cors: basta saber que el PC contesta; no se lee la respuesta.
+      await fetch(base + "api/health", { mode: "no-cors", signal: control.signal, cache: "no-store" });
+      return true;
+    } catch { return false; }
+    finally { clearTimeout(reloj); }
+  }
+
+  async function arrancar() {
+    acciones.classList.add("oculto");
+    const guardada = localStorage.getItem(CLAVE);
+    if (!guardada) { mostrar("Vincula este celular con tu PC para empezar.", false, false); return; }
+    estado.className = ""; estado.textContent = "Conectando con el PC…";
+    if (await responde(guardada)) { window.location.href = guardada; return; }
+    mostrar("No se encontró el PC. Comprueba que el PC esté encendido con Agricolix iniciado y que este celular tenga internet. Si el PC se reinició, escanea un código nuevo.", true, true);
+  }
+
+  function vincular(enlace) {
+    const texto = String(enlace || "").trim();
+    if (!PRIVADA.test(texto) || !texto.includes("emparejar=")) {
+      mostrar("Ese código no es de Agricolix.", true, !!localStorage.getItem(CLAVE));
+      return;
+    }
+    localStorage.setItem(CLAVE, texto.match(PRIVADA)[0]);
+    window.location.href = texto;
+  }
+
+  async function escanear() {
+    const lector = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BarcodeScanner;
+    if (!lector) { mostrar("El escáner no está disponible en este celular. Escribe el enlace a mano.", true, false); return; }
+    try {
+      const permiso = await lector.requestPermissions();
+      if (permiso.camera !== "granted" && permiso.camera !== "limited") { mostrar("Hace falta permiso de cámara para escanear el código.", true, false); return; }
+      const { barcodes } = await lector.scan();
+      if (barcodes && barcodes.length) vincular(barcodes[0].rawValue);
+    } catch (e) {
+      mostrar("No se pudo escanear: " + (e && e.message ? e.message : e), true, false);
+    }
+  }
+
+  document.getElementById("escanear").addEventListener("click", escanear);
+  document.getElementById("usar").addEventListener("click", () => vincular(document.getElementById("enlace").value));
+  reintentar.addEventListener("click", arrancar);
+  // El sistema manda aquí con ?reiniciar cuando este celular ya no está vinculado: se olvida la
+  // dirección guardada y se pide escanear un código nuevo.
+  if (new URLSearchParams(window.location.search).has("reiniciar")) {
+    localStorage.removeItem(CLAVE);
+    history.replaceState(null, "", window.location.pathname);
+  }
+  arrancar();
+</script>
+</body>
+</html>

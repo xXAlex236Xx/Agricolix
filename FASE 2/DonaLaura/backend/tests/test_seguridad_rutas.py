@@ -13,12 +13,12 @@ import seguridad
 
 pytestmark = pytest.mark.seguridad
 
-PUBLICAS = {"/", "/health", "/auth/login", "/entorno"}
+PUBLICAS = {"/", "/health", "/auth/login", "/auth/emparejar", "/entorno"}
 LECTURA = {"GET", "HEAD", "OPTIONS"}
 # Escrituras que un perfil de solo consulta sí puede usar (análisis, no modifican datos).
 ESCRITURA_PERMITIDA_A_CONSULTA = {
     "/ia/chat", "/ia/agente", "/importacion/validar", "/importacion/vista-previa", "/importacion/analizar",
-    "/auth/logout", "/auth/password",
+    "/auth/logout", "/auth/password", "/dispositivos/codigo", "/dispositivos/conexion", "/dispositivos/1",
 }
 SOLO_ADMIN_LECTURA = {"/usuarios", "/auditoria"}
 
@@ -86,7 +86,7 @@ def test_usuarios_y_auditoria_solo_para_administrador(monkeypatch, rol, ruta):
 
 def _es_admin(ruta):
     return (
-        ruta.startswith(("/usuarios", "/tarifas", "/cobros", "/clientes", "/faenas", "/seguimiento-pagos"))
+        ruta.startswith(("/usuarios", "/tarifas", "/cobros", "/clientes", "/faenas", "/seguimiento-pagos", "/desarrollador"))
         or ruta == "/pagos/cerrar"
         or ruta.endswith("/ajustes")
     )
@@ -98,7 +98,7 @@ def test_encargado_no_puede_usar_operaciones_de_administrador(monkeypatch, metod
     assert cliente.request(metodo, ruta, json={}).status_code == 403
 
 
-@pytest.mark.parametrize("ruta", ["/", "/health", "/auth/login", "/entorno"])
+@pytest.mark.parametrize("ruta", ["/", "/health", "/auth/login", "/auth/emparejar", "/entorno"])
 def test_origen_ajeno_se_rechaza_tambien_en_rutas_publicas(monkeypatch, ruta):
     cliente = _cliente(monkeypatch, None)
     r = cliente.post(ruta, json={}, headers={"Origin": "https://ajeno.invalid"})

@@ -81,6 +81,8 @@ def rutas(metodo, con_parametros=False):
 
 GET_SIN_PARAMETROS = rutas("GET")
 SOLO_ADMIN = {"/usuarios", "/auditoria"}
+# Función experimental: sin el modo desarrollador activo la ruta no existe (404).
+OCULTAS_SIN_MODO = {"/dispositivos", "/dispositivos/conexion"}
 # Rutas que llaman a servicios externos o generan archivos pesados: se prueban aparte.
 EXCLUIDAS = {"/ia/analisis", "/docs", "/redoc", "/openapi.json"}
 
@@ -94,7 +96,9 @@ def test_lectura_por_perfil_nunca_da_401_ni_500(clientes, rol, ruta):
     r = clientes[rol].get(ruta)
     assert r.status_code != 401, "con sesión válida no debe pedir iniciar sesión"
     assert r.status_code < 500, f"{ruta} falló con {r.status_code}: {r.text[:200]}"
-    if ruta in SOLO_ADMIN and rol != "administrador":
+    if ruta in OCULTAS_SIN_MODO:
+        assert r.status_code == 404
+    elif ruta in SOLO_ADMIN and rol != "administrador":
         assert r.status_code == 403
     else:
         assert r.status_code in (200, 422), f"{rol} no pudo leer {ruta}: {r.status_code}"

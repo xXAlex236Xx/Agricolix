@@ -17,10 +17,11 @@ import MiDia from "./MiDia";
 import Cobros from "./Cobros";
 import Semana from "./Semana";
 import Login from "./Login";
+import CelularDesvinculado from "./CelularDesvinculado";
 import Accesos, { Cuenta } from "./Accesos";
 import { roles } from "./roles";
 import Icon from "./Icon";
-import { solicitar, API } from "./api";
+import { solicitar, enviarJSON, API } from "./api";
 import "./enterprise.css";
 
 const GRUPOS = [
@@ -31,6 +32,23 @@ const GRUPOS = [
   { nombre: "ADMINISTRACIÓN", secciones: [{ id: "administracion", etiqueta: "Configuración", Vista: Administracion }, { id: "usuarios", etiqueta: "Usuarios y actividad", Vista: Accesos, admin: true }] },
 ];
 const SECCIONES = [...GRUPOS.flatMap(g => g.secciones), { id: "cuenta", etiqueta: "Mi cuenta", Vista: Cuenta }];
+// Nombre con que aparece el celular en la lista de dispositivos vinculados.
+function nombreCelular() {
+  const modelo = navigator.userAgent.match(/Android[^;)]*;\s*([^;)]+)/);
+  // Chrome oculta el modelo y deja una letra («K»): en ese caso se usa un nombre descriptivo.
+  const nombre = modelo ? modelo[1].trim() : "";
+  return nombre.length > 2 ? nombre.slice(0, 60) : "Celular Android";
+}
+// Si la página se abrió desde el QR (?emparejar=código), canjea el código y deja la sesión iniciada.
+function canjearCodigo() {
+  const parametros = new URLSearchParams(window.location.search);
+  const codigo = parametros.get("emparejar");
+  if (!codigo) return Promise.resolve(null);
+  parametros.delete("emparejar");
+  const resto = parametros.toString();
+  window.history.replaceState(null, "", window.location.pathname + (resto ? `?${resto}` : "") + window.location.hash);
+  return solicitar("/auth/emparejar", enviarJSON("POST", { codigo, nombre: nombreCelular() })).catch(() => null);
+}
 function desdeHash() { const id = window.location.hash.slice(1).split("?")[0]; return SECCIONES.some(s => s.id === id) ? id : "inicio"; }
 function AvisoDemostracion({ entorno }) {
   return entorno?.demostracion ? <div className="aviso-demostracion" role="note"><strong>ENTORNO DE DEMOSTRACIÓN</strong><span>Datos ficticios · {entorno.desde} al {entorno.hasta}. Puedes explorar y hacer pruebas en esta copia.</span></div> : null;
@@ -60,7 +78,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     let vivo = true;
-    solicitar("/auth/session").then(u => vivo && setUsuario(u)).catch(() => {}).finally(() => vivo && setIniciando(false));
+    canjearCodigo().then(u => u || solicitar("/auth/session")).then(u => vivo && setUsuario(u)).catch(() => {}).finally(() => vivo && setIniciando(false));
     const vencida = () => { setUsuario(null); setVisitadas(new Set()); };
     window.addEventListener("sesion-vencida", vencida);
     return () => { vivo = false; window.removeEventListener("sesion-vencida", vencida); };
@@ -83,6 +101,8 @@ export default function App() {
   }
   function entrar(u) { setUsuario(u); setVisitadas(new Set(["inicio"])); setActiva("inicio"); window.location.hash = "inicio"; }
   if (iniciando) return <div className="pantalla-carga"><span className="logo"><Icon nombre="cosechas" /></span><p>Preparando tu espacio de trabajo…</p></div>;
+  // Desde un celular (túnel) no hay login con contraseña: sin sesión solo queda escanear un QR nuevo.
+  if (!usuario && window.location.hostname.endsWith(".trycloudflare.com")) return <CelularDesvinculado />;
   if (!usuario) return <><AvisoDemostracion entorno={entorno} /><Login onLogin={entrar} /></>;
   const seccion = SECCIONES.find(s => s.id === activa && (!s.admin || usuario.rol === "administrador")) || SECCIONES[0];
   return <div className="aplicacion" data-rol={usuario.rol}>

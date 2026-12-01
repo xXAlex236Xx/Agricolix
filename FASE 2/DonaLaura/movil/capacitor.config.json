@@ -1,0 +1,14 @@
+{
+  "appId": "cl.donalaura.agricolix",
+  "appName": "Agricolix",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true,
+    "allowNavigation": ["*.trycloudflare.com"]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "adjustMarginsForEdgeToEdge": "force"
+  }
+}

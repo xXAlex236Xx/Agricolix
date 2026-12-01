@@ -1,1 +1,7 @@
 /* El sistema visual compartido está definido en enterprise.css. */
+
+.celulares-qr { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; margin: 16px 0; }
+.celulares-qr img { background: #fff; padding: 8px; border: 1px solid #d9dfd5; border-radius: 12px; max-width: 100%; height: auto; }
+.celulares-panel .tabla-contenedor { overflow-x: auto; }
+.enlace-discreto { background: none; border: 0; padding: 4px 0; color: #8a9a87; font-size: 12px; cursor: pointer; text-decoration: underline; }
+.desarrollador-acceso { margin-top: 24px; }

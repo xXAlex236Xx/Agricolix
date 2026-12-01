@@ -31,6 +31,7 @@ from seguridad import ControlAcceso, router as router_acceso
 from resumen import router as router_resumen
 from operacion import router as router_operacion
 from seguimiento import router as router_seguimiento
+from dispositivos import router as router_dispositivos
 from faenas import router as router_faenas
 from entorno import router as router_entorno
 from cobros import router as router_cobros
@@ -107,6 +108,7 @@ app.include_router(router_semana)
 app.include_router(router_resumen)
 app.include_router(router_operacion)
 app.include_router(router_seguimiento)
+app.include_router(router_dispositivos)
 
 
 @app.get("/health")
