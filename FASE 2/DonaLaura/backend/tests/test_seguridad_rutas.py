@@ -86,7 +86,7 @@ def test_usuarios_y_auditoria_solo_para_administrador(monkeypatch, rol, ruta):
 
 def _es_admin(ruta):
     return (
-        ruta.startswith(("/usuarios", "/tarifas", "/cobros", "/clientes", "/faenas", "/seguimiento-pagos", "/desarrollador"))
+        ruta.startswith(("/usuarios", "/tarifas", "/cobros", "/clientes", "/faenas", "/seguimiento-pagos", "/desarrollador", "/importacion/entorno-desarrollador"))
         or ruta == "/pagos/cerrar"
         or ruta.endswith("/ajustes")
     )

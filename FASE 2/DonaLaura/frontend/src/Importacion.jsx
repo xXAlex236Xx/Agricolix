@@ -23,6 +23,10 @@ export default function Importacion({ usuario }) {
   const [errorValidacion, setErrorValidacion] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [guardado, setGuardado] = useState(null);
+  const [entorno, setEntorno] = useState(null); // null | "clave" | "confirmar" | "cargando" | "listo"
+  const [claveEntorno, setClaveEntorno] = useState("");
+  const [errorEntorno, setErrorEntorno] = useState("");
+  const [cargado, setCargado] = useState(null);
 
   useEffect(() => {
     async function cargarSectores() {
@@ -270,6 +274,49 @@ export default function Importacion({ usuario }) {
     }
   }
 
+  function cerrarEntorno() {
+    const recargar = entorno === "listo";
+    setEntorno(null);
+    setClaveEntorno("");
+    setErrorEntorno("");
+    if (recargar) window.location.reload();
+  }
+
+  async function comprobarClaveEntorno(evento) {
+    evento.preventDefault();
+    setErrorEntorno("");
+    try {
+      const respuesta = await fetch(`${API}/importacion/entorno-desarrollador/clave`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clave: claveEntorno })
+      });
+      const datos = await respuesta.json();
+      if (!respuesta.ok) throw new Error(typeof datos.detail === "string" ? datos.detail : "No se pudo comprobar la clave.");
+      if (!datos.sistema_vacio) throw new Error("El sistema ya tiene información registrada; esta carga solo se puede hacer con el sistema vacío.");
+      setEntorno("confirmar");
+    } catch (err) {
+      setErrorEntorno(err.message || "No se pudo conectar con el servidor.");
+    }
+  }
+
+  async function cargarEntorno() {
+    setEntorno("cargando");
+    setErrorEntorno("");
+    try {
+      const respuesta = await fetch(`${API}/importacion/entorno-desarrollador`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clave: claveEntorno })
+      });
+      const datos = await respuesta.json();
+      if (!respuesta.ok) throw new Error(typeof datos.detail === "string" ? datos.detail : datos.detail?.mensaje || "No se pudo importar.");
+      setCargado(datos);
+      setEntorno("listo");
+    } catch (err) {
+      setErrorEntorno(err.message || "No se pudo conectar con el servidor.");
+      setEntorno("clave");
+    }
+  }
+
   const preguntas = (plan?.trabajadores ?? []).filter((t) => t.estado === "pregunta");
   const sinResponder = preguntas.filter((t) => !decisiones[t.nombre]).length;
   const nuevos = (plan?.trabajadores ?? []).filter((t) => decisiones[t.nombre]?.crear).length;
@@ -285,7 +332,51 @@ export default function Importacion({ usuario }) {
       <div className="importacion-encabezado">
         <h2>Importación de cosechas</h2>
         <p>Carga las planillas Excel y distribuye los kilos y las horas reales entre los sectores donde trabajó cada persona.</p>
+        {usuario?.rol === "administrador" && (
+          <button type="button" className="importacion-entorno-boton" onClick={() => { setClaveEntorno(""); setErrorEntorno(""); setEntorno("clave"); }}>
+            Entorno de desarrollador
+          </button>
+        )}
       </div>
+
+      {entorno && (
+        <div className="importacion-entorno-fondo" role="dialog" aria-modal="true" aria-label="Entorno de desarrollador">
+          <div className="importacion-entorno-cuadro">
+            {entorno === "clave" && (
+              <form onSubmit={comprobarClaveEntorno}>
+                <h3>Entorno de desarrollador</h3>
+                <label htmlFor="clave-entorno">Ingresa la clave</label>
+                <input id="clave-entorno" type="password" autoComplete="off" autoFocus value={claveEntorno} onChange={(e) => setClaveEntorno(e.target.value)} required />
+                {errorEntorno && <p className="importacion-error" role="alert">{errorEntorno}</p>}
+                <div className="importacion-entorno-acciones">
+                  <button type="button" onClick={cerrarEntorno}>Cancelar</button>
+                  <button type="submit" disabled={!claveEntorno}>Continuar</button>
+                </div>
+              </form>
+            )}
+            {entorno === "confirmar" && (
+              <div>
+                <h3>¿Deseas cargar los datos?</h3>
+                <p>Esta opción no se puede revertir.</p>
+                <div className="importacion-entorno-acciones">
+                  <button type="button" onClick={cerrarEntorno}>No</button>
+                  <button type="button" onClick={cargarEntorno}>Sí</button>
+                </div>
+              </div>
+            )}
+            {entorno === "cargando" && <p role="status">Importando datos…</p>}
+            {entorno === "listo" && (
+              <div role="status">
+                <h3>Datos importados</h3>
+                <p>{cargado?.registros_excel} registros y {formato(cargado?.total_kilos ?? 0)} kg.</p>
+                <div className="importacion-entorno-acciones">
+                  <button type="button" onClick={cerrarEntorno}>Aceptar</button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <form onSubmit={procesarArchivos} className="importacion-formulario">
         <div className="importacion-campo">

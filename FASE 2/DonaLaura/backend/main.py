@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -19,6 +19,7 @@ from datetime import date
 
 from fastapi import File, UploadFile
 
+import carga_inicial
 from importador import leer_planilla
 from importacion_inteligente import (
     analizar_trabajadores, clave_nombre, partir_nombre, resolver_trabajador,
@@ -31,7 +32,7 @@ from seguridad import ControlAcceso, router as router_acceso
 from resumen import router as router_resumen
 from operacion import router as router_operacion
 from seguimiento import router as router_seguimiento
-from dispositivos import router as router_dispositivos
+from dispositivos import router as router_dispositivos, verificar_clave_desarrollador
 from faenas import router as router_faenas
 from entorno import router as router_entorno
 from cobros import router as router_cobros
@@ -1852,6 +1853,35 @@ def guardar_importacion(lote: LoteImportacion):
     except psycopg.Error as error:
         print(f"ERROR AL GUARDAR IMPORTACIÓN: {type(error).__name__}: {error}")
         raise HTTPException(500, "No se pudo guardar la importación; no se confirmó el lote.") from error
+
+
+# =====================================================
+# ENTORNO DE DESARROLLADOR: CARGA INICIAL DE PLANILLAS
+# =====================================================
+# Con la clave de desarrollador, un administrador puede importar de una vez
+# las planillas incluidas en el sistema. Solo se permite con el sistema vacío.
+
+class ClaveEntorno(BaseModel):
+    clave: str = Field(min_length=1, max_length=40)
+
+
+@app.post("/importacion/entorno-desarrollador/clave")
+def comprobar_clave_entorno(datos: ClaveEntorno, request: Request):
+    verificar_clave_desarrollador(datos.clave, request)
+    return {"clave_correcta": True, "sistema_vacio": carga_inicial.esta_vacio()}
+
+
+@app.post("/importacion/entorno-desarrollador")
+def cargar_entorno(datos: ClaveEntorno, request: Request):
+    verificar_clave_desarrollador(datos.clave, request)
+    if not carga_inicial.esta_vacio():
+        raise HTTPException(409, "El sistema ya tiene información registrada; esta carga solo se puede hacer con el sistema vacío.")
+    try:
+        lote = carga_inicial.preparar_lote()
+    except (OSError, ValueError, psycopg.Error) as error:
+        print(f"ERROR AL PREPARAR LA CARGA INICIAL: {type(error).__name__}: {error}")
+        raise HTTPException(500, "No se pudo preparar la importación.") from error
+    return guardar_importacion(LoteImportacion(**lote))
 
 
 # =====================================================

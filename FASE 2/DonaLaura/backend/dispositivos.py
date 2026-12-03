@@ -150,8 +150,8 @@ def estado_desarrollador():
     return {"activo": seguridad.modo_desarrollador()}
 
 
-@router.post("/desarrollador/activar")
-def activar_desarrollador(datos: ClaveDesarrollador, request: Request):
+def verificar_clave_desarrollador(clave: str, request: Request):
+    """Comprueba la clave de desarrollador; tras varios fallos seguidos bloquea el origen 15 minutos."""
     origen = seguridad.ip_cliente(request)
     with conectar_bd() as conexion:
         conexion.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"desarrollador:{origen}",))
@@ -159,11 +159,16 @@ def activar_desarrollador(datos: ClaveDesarrollador, request: Request):
         fallos = conexion.execute("SELECT COUNT(*) FROM intentos_login WHERE usuario='(desarrollador)' AND origen=%s", (origen,)).fetchone()[0]
         if fallos >= MAX_FALLOS_CLAVE:
             raise HTTPException(429, "Demasiados intentos. Espera 15 minutos antes de volver a intentar.")
-        if not hmac.compare_digest(datos.clave.encode(), CLAVE_DESARROLLADOR.encode()):
+        if not hmac.compare_digest(clave.encode(), CLAVE_DESARROLLADOR.encode()):
             conexion.execute("INSERT INTO intentos_login(usuario, origen) VALUES ('(desarrollador)', %s)", (origen,))
             conexion.commit()
             raise HTTPException(403, "Clave incorrecta")
         conexion.execute("DELETE FROM intentos_login WHERE usuario='(desarrollador)' AND origen=%s", (origen,))
+
+
+@router.post("/desarrollador/activar")
+def activar_desarrollador(datos: ClaveDesarrollador, request: Request):
+    verificar_clave_desarrollador(datos.clave, request)
     carpeta = seguridad.carpeta_local()
     carpeta.mkdir(parents=True, exist_ok=True)
     (carpeta / "desarrollador").write_text("1", encoding="utf-8")

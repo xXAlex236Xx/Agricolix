@@ -116,6 +116,8 @@ def registrar_evento(id_usuario, accion, detalle=""):
 def puede_acceder(rol, metodo, ruta):
     if ruta.startswith("/desarrollador"):
         return metodo in {"GET", "HEAD", "OPTIONS"} or rol == "administrador"
+    if ruta.startswith("/importacion/entorno-desarrollador"):
+        return rol == "administrador"
     if ruta == "/dispositivos" or ruta.startswith("/dispositivos/"):
         return True  # cada perfil vincula sus propios celulares; el detalle se valida en el endpoint
     if metodo not in {"GET", "HEAD", "OPTIONS"} and (ruta == "/cobros" or ruta.startswith("/cobros/")):
@@ -153,6 +155,10 @@ def nombre_operacion(metodo, ruta):
         "/importacion/validar": "Validación de planilla", "/importacion/analizar": "Análisis de planillas", "/importacion/vista-previa": "Vista previa de planilla",
         "/ia/agente": "Consulta al asistente", "/ia/chat": "Consulta al análisis local",
     }
+    if ruta == "/importacion/entorno-desarrollador/clave":
+        return "Validación de planilla"
+    if ruta == "/importacion/entorno-desarrollador":
+        return "Importación de cosechas"
     if ruta == "/desarrollador/activar":
         return "Modo desarrollador activado"
     if ruta == "/desarrollador/desactivar":
