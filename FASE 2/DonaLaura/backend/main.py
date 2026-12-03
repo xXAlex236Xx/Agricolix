@@ -1856,10 +1856,11 @@ def guardar_importacion(lote: LoteImportacion):
 
 
 # =====================================================
-# ENTORNO DE DESARROLLADOR: CARGA INICIAL DE PLANILLAS
+# ENTORNO DE DESARROLLADOR: CARGA DE DATOS
 # =====================================================
-# Con la clave de desarrollador, un administrador puede importar de una vez
-# las planillas incluidas en el sistema. Solo se permite con el sistema vacío.
+# Con la clave de desarrollador, un administrador carga el entorno de datos
+# preparado (el mismo de «Usar demostracion»). Tarda unos minutos y corre en
+# segundo plano; la base original se conserva.
 
 class ClaveEntorno(BaseModel):
     clave: str = Field(min_length=1, max_length=40)
@@ -1868,20 +1869,22 @@ class ClaveEntorno(BaseModel):
 @app.post("/importacion/entorno-desarrollador/clave")
 def comprobar_clave_entorno(datos: ClaveEntorno, request: Request):
     verificar_clave_desarrollador(datos.clave, request)
-    return {"clave_correcta": True, "sistema_vacio": carga_inicial.esta_vacio()}
+    return {"clave_correcta": True, "disponible": not carga_inicial.ya_cargado()}
 
 
 @app.post("/importacion/entorno-desarrollador")
 def cargar_entorno(datos: ClaveEntorno, request: Request):
     verificar_clave_desarrollador(datos.clave, request)
-    if not carga_inicial.esta_vacio():
-        raise HTTPException(409, "El sistema ya tiene información registrada; esta carga solo se puede hacer con el sistema vacío.")
-    try:
-        lote = carga_inicial.preparar_lote()
-    except (OSError, ValueError, psycopg.Error) as error:
-        print(f"ERROR AL PREPARAR LA CARGA INICIAL: {type(error).__name__}: {error}")
-        raise HTTPException(500, "No se pudo preparar la importación.") from error
-    return guardar_importacion(LoteImportacion(**lote))
+    if carga_inicial.ya_cargado():
+        raise HTTPException(409, "Los datos ya están cargados.")
+    if not carga_inicial.iniciar():
+        raise HTTPException(409, "La importación ya está en curso.")
+    return carga_inicial.estado()
+
+
+@app.get("/importacion/entorno-desarrollador/estado")
+def estado_entorno():
+    return carga_inicial.estado()
 
 
 # =====================================================

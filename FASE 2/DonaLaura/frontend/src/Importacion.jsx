@@ -26,7 +26,6 @@ export default function Importacion({ usuario }) {
   const [entorno, setEntorno] = useState(null); // null | "clave" | "confirmar" | "cargando" | "listo"
   const [claveEntorno, setClaveEntorno] = useState("");
   const [errorEntorno, setErrorEntorno] = useState("");
-  const [cargado, setCargado] = useState(null);
 
   useEffect(() => {
     async function cargarSectores() {
@@ -292,7 +291,7 @@ export default function Importacion({ usuario }) {
       });
       const datos = await respuesta.json();
       if (!respuesta.ok) throw new Error(typeof datos.detail === "string" ? datos.detail : "No se pudo comprobar la clave.");
-      if (!datos.sistema_vacio) throw new Error("El sistema ya tiene información registrada; esta carga solo se puede hacer con el sistema vacío.");
+      if (!datos.disponible) throw new Error("Los datos ya están cargados.");
       setEntorno("confirmar");
     } catch (err) {
       setErrorEntorno(err.message || "No se pudo conectar con el servidor.");
@@ -303,13 +302,20 @@ export default function Importacion({ usuario }) {
     setEntorno("cargando");
     setErrorEntorno("");
     try {
-      const respuesta = await fetch(`${API}/importacion/entorno-desarrollador`, {
+      const inicio = await fetch(`${API}/importacion/entorno-desarrollador`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clave: claveEntorno })
       });
-      const datos = await respuesta.json();
-      if (!respuesta.ok) throw new Error(typeof datos.detail === "string" ? datos.detail : datos.detail?.mensaje || "No se pudo importar.");
-      setCargado(datos);
+      let avance = await inicio.json();
+      if (!inicio.ok) throw new Error(typeof avance.detail === "string" ? avance.detail : "No se pudo importar.");
+      // La importación corre en el servidor y tarda unos minutos: se consulta hasta que termine.
+      while (avance.estado === "cargando") {
+        await new Promise((continuar) => setTimeout(continuar, 3000));
+        const consulta = await fetch(`${API}/importacion/entorno-desarrollador/estado`);
+        avance = await consulta.json();
+        if (!consulta.ok) throw new Error("No se pudo consultar el avance de la importación.");
+      }
+      if (avance.estado !== "listo") throw new Error(avance.mensaje || "No se pudo importar los datos.");
       setEntorno("listo");
     } catch (err) {
       setErrorEntorno(err.message || "No se pudo conectar con el servidor.");
@@ -364,11 +370,11 @@ export default function Importacion({ usuario }) {
                 </div>
               </div>
             )}
-            {entorno === "cargando" && <p role="status">Importando datos…</p>}
+            {entorno === "cargando" && <p role="status">Importando datos… Esto puede tardar unos minutos; no cierres esta ventana.</p>}
             {entorno === "listo" && (
               <div role="status">
                 <h3>Datos importados</h3>
-                <p>{cargado?.registros_excel} registros y {formato(cargado?.total_kilos ?? 0)} kg.</p>
+                <p>Los datos se importaron correctamente.</p>
                 <div className="importacion-entorno-acciones">
                   <button type="button" onClick={cerrarEntorno}>Aceptar</button>
                 </div>

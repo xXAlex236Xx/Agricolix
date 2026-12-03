@@ -1,122 +1,78 @@
 # ==========================================================
-# AGRICOLIX - CARGA INICIAL DE PLANILLAS
-# Lee las planillas guardadas en planillas_iniciales/ y arma el lote
-# que la importación normal guarda: trabajadores, jornadas, labores,
-# sectores, producción y tarifas semanales. Solo sirve con el
-# sistema vacío y exige la clave de desarrollador.
+# AGRICOLIX - ENTORNO DE DESARROLLADOR: CARGA DE DATOS
+# Prepara la base de demostración (demo.py --crear), la activa
+# (demo.py --activar), le suma sus cobros (demo_cobros.py), le quita
+# los rótulos de demostración (demo_sin_rotulos.py) y hace que el
+# sistema en marcha la use.
+# La preparación tarda unos minutos y corre en segundo plano; la
+# base original se conserva y se puede recuperar con demo.py --original.
 # ==========================================================
-from datetime import date, timedelta
-from pathlib import Path
-import zlib
+import os
+import subprocess
+import sys
+import threading
 
-from database import conectar_bd
-from importacion_inteligente import analizar_trabajadores, clave_nombre
-from importador import leer_planilla
+import demo
+from database import BASE_DIR
 
-CARPETA_PLANILLAS = Path(__file__).resolve().parent / "planillas_iniciales"
-SECTORES = [f"Sector {n}" for n in (401, 402, 403, 404, 405, 406, 407, 408, 409, 411)]
-HORAS_POR_DIA = 8
-LABOR = "Cosecha"
+MINUTOS_MAXIMOS = 60
+MENSAJE_ERROR = "No se pudo importar los datos. Inténtalo de nuevo o contacta con soporte."
 
-# Precio por kilo de cada semana (lunes), según las planillas.
-TARIFAS = {
-    date(2026, 3, 23): 325,
-    date(2026, 7, 27): 55,
-    date(2026, 8, 3): 60,
-    date(2026, 8, 10): 60,
-    date(2026, 8, 17): 75,
-    date(2026, 8, 24): 75,
-    date(2026, 8, 31): 75,
-    date(2026, 9, 7): 80,
-    date(2026, 9, 14): 80,
-    date(2026, 9, 21): 80,
-    date(2026, 9, 28): 80,
-}
+_bloqueo = threading.Lock()
+_estado = {"estado": "inactivo", "mensaje": ""}
 
 
-def esta_vacio() -> bool:
-    """La carga solo se permite si todavía no hay trabajadores ni producción."""
-    with conectar_bd() as conexion:
-        trabajadores = conexion.execute("SELECT COUNT(*) FROM trabajadores").fetchone()[0]
-        produccion = conexion.execute("SELECT COUNT(*) FROM produccion").fetchone()[0]
-    return trabajadores == 0 and produccion == 0
+def ya_cargado() -> bool:
+    """True si el sistema ya está usando la base preparada (se reconoce por el nombre de la base)."""
+    return os.environ.get("DB_NAME", "").startswith("agricolix_demo_")
 
 
-def leer_planillas():
-    """Registros de todas las planillas, en orden cronológico."""
-    registros = []
-    for archivo in sorted(CARPETA_PLANILLAS.glob("*.xlsx")):
-        registros.extend(leer_planilla(archivo.read_bytes(), archivo.name))
-    registros.sort(key=lambda r: (r["fecha"], r["archivo"], r["numero_planilla"]))
-    return registros
+def estado() -> dict:
+    return dict(_estado)
 
 
-def decidir_nombres(registros):
-    """Un nombre parecido a otro de las planillas se toma como la misma persona;
-    el resto se crea como trabajador nuevo."""
-    cantidades = {}
-    for r in registros:
-        cantidades[r["trabajador"]] = cantidades.get(r["trabajador"], 0) + 1
-    decisiones = {}
-    for t in analizar_trabajadores(cantidades, [], {}):
-        parecidos = [c["nombre"] for c in t["candidatos"] if c["tipo"] == "planilla"]
-        decisiones[t["nombre"]] = {"igual_a": parecidos[0]} if parecidos else {"crear": True}
-    return decisiones
+def iniciar() -> bool:
+    """Arranca la carga en segundo plano. Devuelve False si ya hay una en curso."""
+    with _bloqueo:
+        if _estado["estado"] == "cargando":
+            return False
+        _estado.update(estado="cargando", mensaje="")
+    threading.Thread(target=_cargar, daemon=True).start()
+    return True
 
 
-def _persona(nombre, decisiones):
-    """Clave de la persona a la que pertenece un nombre de planilla."""
-    clave = clave_nombre(nombre)
-    por_clave = {clave_nombre(n): d for n, d in decisiones.items()}
-    for _ in range(10):
-        decision = por_clave.get(clave)
-        if not decision or not decision.get("igual_a"):
-            break
-        clave = clave_nombre(decision["igual_a"])
-    return clave
+def _ejecutar(archivo: str, *argumentos: str):
+    # En otro proceso: demo.py cambia DB_NAME mientras genera y no debe afectar a las demás peticiones.
+    resultado = subprocess.run(
+        [sys.executable, archivo, *argumentos], cwd=BASE_DIR, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=MINUTOS_MAXIMOS * 60,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if resultado.returncode != 0:
+        print(f"ERROR EN {archivo} {' '.join(argumentos)}: {resultado.stderr[-800:]}")
+        raise RuntimeError(f"{archivo} terminó con código {resultado.returncode}")
 
 
-def construir_lote(registros, id_sectores):
-    """Lote para /importacion/guardar. Cada persona trabaja una semana en un solo
-    sector y cada jornada se registra con las horas habituales."""
-    decisiones = decidir_nombres(registros)
-    unidos = {}
-    for r in registros:
-        persona = _persona(r["trabajador"], decisiones)
-        clave = (persona, r["fecha"])
-        if clave in unidos:
-            unidos[clave]["kilos"] = round(unidos[clave]["kilos"] + r["kilos"], 2)
-        else:
-            unidos[clave] = {"trabajador": r["trabajador"], "fecha": r["fecha"], "kilos": r["kilos"], "persona": persona}
-    lote = []
-    for (persona, fecha), r in unidos.items():
-        lunes = date.fromisoformat(fecha)
-        lunes -= timedelta(days=lunes.weekday())
-        posicion = zlib.crc32(f"{persona}|{lunes}".encode()) % len(id_sectores)
-        lote.append({
-            "trabajador": r["trabajador"],
-            "fecha": fecha,
-            "kilos": r["kilos"],
-            "labor": LABOR,
-            "requiere_revision": False,
-            "sectores": [{"id_sector": id_sectores[posicion], "kilos": r["kilos"], "horas": HORAS_POR_DIA}],
-        })
-    return {"registros": lote, "decisiones": decisiones, "crear_faltantes": True}
-
-
-def preparar_lote():
-    """Crea los sectores y las tarifas semanales y devuelve el lote por guardar."""
-    registros = leer_planillas()
-    with conectar_bd() as conexion:
-        for nombre in SECTORES:
-            conexion.execute("INSERT INTO sectores (nombre) VALUES (%s) ON CONFLICT (nombre) DO NOTHING", (nombre,))
-        id_sectores = [
-            conexion.execute("SELECT id_sector FROM sectores WHERE nombre = %s", (nombre,)).fetchone()[0]
-            for nombre in SECTORES
-        ]
-        for semana, precio in TARIFAS.items():
-            conexion.execute(
-                "INSERT INTO tarifas (semana_inicio, precio_kg) VALUES (%s, %s) ON CONFLICT (semana_inicio) DO NOTHING",
-                (semana, precio),
-            )
-    return construir_lote(registros, id_sectores)
+def _cargar():
+    activada = False
+    try:
+        if not demo.ESTADO.is_file():
+            _ejecutar("demo.py", "--crear")
+        _ejecutar("demo.py", "--activar")
+        activada = True
+        try:
+            _ejecutar("demo_cobros.py")
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            pass  # los cobros de ejemplo son un complemento: sin ellos la carga sigue siendo válida
+        _ejecutar("demo_sin_rotulos.py")
+        # El sistema en marcha pasa a la base nueva sin reiniciarse.
+        os.environ["DB_NAME"] = demo.leer_estado()["demo"]
+        _estado.update(estado="listo", mensaje="")
+    except (OSError, RuntimeError, KeyError, ValueError, subprocess.SubprocessError) as error:
+        print(f"ERROR EN LA CARGA DEL ENTORNO: {type(error).__name__}: {error}")
+        if activada:
+            try:
+                _ejecutar("demo.py", "--original")  # deja la configuración como estaba
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                pass
+        _estado.update(estado="error", mensaje=MENSAJE_ERROR)

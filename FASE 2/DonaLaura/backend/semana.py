@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter
 from fastapi.responses import Response
 from database import conectar_bd
+from entorno import entorno_rotulado
 from pagos import lunes_de, calcular_total
 from cobros import resumen_cobros, cartera_por_cliente
 
@@ -51,7 +52,7 @@ def consultar_semana(fecha: date | None = None):
         confirmados = c.execute("SELECT COUNT(*),COALESCE(SUM(monto),0) FROM cobros_cliente WHERE estado='Vigente' AND fecha_acuerdo BETWEEN %s AND %s",(desde,hasta)).fetchone()
         cartera = resumen_cobros(c,hoy)
         clientes = cartera_por_cliente(c)
-        es_demo = bool(c.execute("SELECT to_regclass('public.entorno_demostracion')").fetchone()[0])
+        es_demo = entorno_rotulado(c) is not None
     precio = tarifa[0] if tarifa else None
     cerrada = pagos[0]>0
     estimado = sum((calcular_total(k,precio) for _,k in personas if k>0),Decimal(0)) if precio is not None else None

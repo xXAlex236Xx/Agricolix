@@ -105,7 +105,7 @@ TOOLS = [
     {
         "type": "function",
         "name": "consultar_gestion",
-        "description": "Consulta de solo lectura: clientes, faenas activas, kilos por mes y cliente, cobro estimado al cliente y pagos brutos/abonos/saldos de trabajadores. Incluye cartera actual por cliente: montos confirmados, abonos anotados como recibidos, saldos y vencimientos; no verifica bancos ni calcula utilidades. Acepta período opcional; omitirlo consulta toda la producción. Indica si los datos son ficticios de demostración.",
+        "description": "Consulta de solo lectura: clientes, faenas activas, kilos por mes y cliente, cobro estimado al cliente y pagos brutos/abonos/saldos de trabajadores. Incluye cartera actual por cliente: montos confirmados, abonos anotados como recibidos, saldos y vencimientos; no verifica bancos ni calcula utilidades. Acepta período opcional; omitirlo consulta toda la producción.",
         "parameters": {"type":"object","properties":{
             "fecha_desde":{"type":["string","null"],"description":"Inicio inclusive YYYY-MM-DD, o null"},
             "fecha_hasta":{"type":["string","null"],"description":"Fin inclusive YYYY-MM-DD, o null"}},"additionalProperties":False}
